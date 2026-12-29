@@ -1,0 +1,220 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		8D4E998031EA146BED0578C6 /* QuickFindApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC4DB09AB47179D2EDA57CE /* QuickFindApp.swift */; };
+		4D8DF898D4ACCF6F2527014F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C2E0E6CEF660E6B48EC5362C /* Assets.xcassets */; };
+		1500A464E275CEB4DA4C626E /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B2B47C9473604101F8717CFC /* libsqlite3.tbd */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		ACC4DB09AB47179D2EDA57CE /* QuickFindApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickFindApp.swift; sourceTree = "<group>"; };
+		C2E0E6CEF660E6B48EC5362C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A626CE7DBBCEE406FBA0021B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B2B47C9473604101F8717CFC /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.text-based-dylib-definition; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
+		521707AF35F3EDBEC2D4E982 /* QuickFind.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QuickFind.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6708C40E298932393300FB37 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1500A464E275CEB4DA4C626E /* libsqlite3.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		CDD60E50DB0369059A6E475C = {
+			isa = PBXGroup;
+			children = (
+				890AB598825B18184E981F7A /* QuickFind */,
+				2274875341B74794EF5C1C07 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		2274875341B74794EF5C1C07 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				521707AF35F3EDBEC2D4E982 /* QuickFind.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		890AB598825B18184E981F7A /* QuickFind */ = {
+			isa = PBXGroup;
+			children = (
+				ACC4DB09AB47179D2EDA57CE /* QuickFindApp.swift */,
+				C2E0E6CEF660E6B48EC5362C /* Assets.xcassets */,
+				A626CE7DBBCEE406FBA0021B /* Info.plist */,
+			);
+			path = QuickFind;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		D2A201D0FB8AC8395B15DD16 /* QuickFind */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 16CFCE5F757DE82C40DBF626 /* Build configuration list for PBXNativeTarget "QuickFind" */;
+			buildPhases = (
+				0B9074E20166199EA76CAB18 /* Sources */,
+				6708C40E298932393300FB37 /* Frameworks */,
+				71B816CEF620F3567A76071B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = QuickFind;
+			productName = QuickFind;
+			productReference = 521707AF35F3EDBEC2D4E982 /* QuickFind.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		8D29FEE72DF0E6AA18752E5E /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					D2A201D0FB8AC8395B15DD16 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 74D4906211EF5F870E52CF94 /* Build configuration list for PBXProject "QuickFind" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				ar,
+				Base,
+			);
+			mainGroup = CDD60E50DB0369059A6E475C;
+			productRefGroup = 2274875341B74794EF5C1C07 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D2A201D0FB8AC8395B15DD16 /* QuickFind */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		71B816CEF620F3567A76071B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4D8DF898D4ACCF6F2527014F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0B9074E20166199EA76CAB18 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8D4E998031EA146BED0578C6 /* QuickFindApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4838A1D9B13C63B8AAE23C3E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D6BC0EB6FA521391711B9C41 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F0F76EF8A74586D07405F066 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QuickFind/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.quickfind;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		ED98210628A1280023BCC70D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QuickFind/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.quickfind;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		74D4906211EF5F870E52CF94 /* Build configuration list for PBXProject "QuickFind" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4838A1D9B13C63B8AAE23C3E /* Debug */,
+				D6BC0EB6FA521391711B9C41 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		16CFCE5F757DE82C40DBF626 /* Build configuration list for PBXNativeTarget "QuickFind" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0F76EF8A74586D07405F066 /* Debug */,
+				ED98210628A1280023BCC70D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 8D29FEE72DF0E6AA18752E5E /* Project object */;
+}
