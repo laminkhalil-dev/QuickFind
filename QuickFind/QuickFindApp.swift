@@ -393,6 +393,10 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
+    func setStatus(_ message: String) {
+        status = message
+    }
+
     func rebuildAll() async {
         isIndexing = true
         await rebuildContacts()
@@ -524,7 +528,7 @@ struct ContentView: View {
                         await viewModel.importPickedFiles(urls)
                     }
                 case .failure(let error):
-                    viewModel.status = "فشل اختيار الملفات: \(error.localizedDescription)"
+                    viewModel.setStatus("فشل اختيار الملفات: \(error.localizedDescription)")
                 }
             }
         }
