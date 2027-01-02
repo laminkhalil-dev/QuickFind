@@ -2,17 +2,19 @@ import SwiftUI
 import Contacts
 import UniformTypeIdentifiers
 import SQLite3
+import UIKit
 
 // MARK: - Models
 
-enum ResultKind: String, CaseIterable, Hashable {
-    case contact, file, event, note
+enum ResultKind: String, CaseIterable, Hashable, Identifiable {
+    case contact, file, note
+
+    var id: String { rawValue }
 
     var symbolName: String {
         switch self {
         case .contact: return "person.crop.circle"
         case .file: return "doc.text"
-        case .event: return "calendar"
         case .note: return "note.text"
         }
     }
@@ -21,7 +23,6 @@ enum ResultKind: String, CaseIterable, Hashable {
         switch self {
         case .contact: return "جهات الاتصال"
         case .file: return "الملفات"
-        case .event: return "الأحداث"
         case .note: return "الملاحظات"
         }
     }
@@ -34,6 +35,13 @@ struct SearchResult: Identifiable, Hashable {
     let subtitle: String
     let path: String
     let body: String
+}
+
+struct NoteItem: Codable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let body: String
+    let createdAt: Date
 }
 
 // MARK: - SQLite FTS Index
@@ -115,15 +123,16 @@ final class SearchIndex {
         }
     }
 
-    func search(_ rawQuery: String, limit: Int = 30) -> [SearchResult] {
+    func search(_ rawQuery: String, kind: ResultKind? = nil, limit: Int = 50) -> [SearchResult] {
         queue.sync {
             let pattern = matchPattern(rawQuery)
             guard !pattern.isEmpty else { return [] }
 
+            let kindFilter = kind != nil ? "AND kind = ?" : ""
             let sql = """
-            SELECT rowid, kind, title, subtitle, path, bm25(search_items, 2.0, 10.0, 4.0, 1.0, 3.0) AS score
+            SELECT rowid, kind, title, subtitle, path, body, bm25(search_items, 2.0, 10.0, 4.0, 1.0, 3.0) AS score
             FROM search_items
-            WHERE search_items MATCH ?
+            WHERE search_items MATCH ? \(kindFilter)
             ORDER BY score
             LIMIT ?;
             """
@@ -133,19 +142,64 @@ final class SearchIndex {
             guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
             defer { sqlite3_finalize(stmt) }
 
-            bindText(stmt, 1, pattern)
-            sqlite3_bind_int(stmt, 2, Int32(limit))
+            var paramIndex: Int32 = 1
+            bindText(stmt, paramIndex, pattern)
+            paramIndex += 1
+            if let kind {
+                bindText(stmt, paramIndex, kind.rawValue)
+                paramIndex += 1
+            }
+            sqlite3_bind_int(stmt, paramIndex, Int32(limit))
 
             while sqlite3_step(stmt) == SQLITE_ROW {
                 let kindRaw = text(stmt, 1)
-                let kind = ResultKind(rawValue: kindRaw) ?? .note
+                let itemKind = ResultKind(rawValue: kindRaw) ?? .note
                 output.append(SearchResult(
                     id: "\(kindRaw)-\(sqlite3_column_int64(stmt, 0))",
-                    kind: kind,
+                    kind: itemKind,
                     title: text(stmt, 2),
                     subtitle: text(stmt, 3),
                     path: text(stmt, 4),
-                    body: ""
+                    body: text(stmt, 5)
+                ))
+            }
+            return output
+        }
+    }
+
+    func browse(kind: ResultKind? = nil, limit: Int = 50) -> [SearchResult] {
+        queue.sync {
+            let whereClause = kind != nil ? "WHERE kind = ?" : ""
+            let sql = """
+            SELECT rowid, kind, title, subtitle, path, body
+            FROM search_items
+            \(whereClause)
+            ORDER BY rowid DESC
+            LIMIT ?;
+            """
+
+            var stmt: OpaquePointer?
+            var output: [SearchResult] = []
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+            defer { sqlite3_finalize(stmt) }
+
+            var paramIndex: Int32 = 1
+            if let kind {
+                bindText(stmt, paramIndex, kind.rawValue)
+                paramIndex += 1
+            }
+            sqlite3_bind_int(stmt, paramIndex, Int32(limit))
+
+            while sqlite3_step(stmt) == SQLITE_ROW {
+                let kindRaw = text(stmt, 1)
+                let itemKind = ResultKind(rawValue: kindRaw) ?? .note
+                output.append(SearchResult(
+                    id: "\(kindRaw)-\(sqlite3_column_int64(stmt, 0))",
+                    kind: itemKind,
+                    title: text(stmt, 2),
+                    subtitle: text(stmt, 3),
+                    path: text(stmt, 4),
+                    body: text(stmt, 5)
                 ))
             }
             return output
@@ -246,7 +300,7 @@ struct ContactsProvider {
             let subtitle = (phones + emails).joined(separator: " · ")
             let body = ([title, contact.organizationName] + phones + emails)
                 .filter { !$0.isEmpty }
-                .joined(separator: " ")
+                .joined(separator: "\n")
 
             guard !title.isEmpty else { return }
             results.append(SearchResult(
@@ -291,11 +345,18 @@ final class FileStore {
             }
 
             let destination = importedDirectory
-                .appendingPathComponent("\(Date().timeIntervalSince1970)-\(url.lastPathComponent)")
+                .appendingPathComponent("\(Int(Date().timeIntervalSince1970))-\(url.lastPathComponent)")
             try FileManager.default.copyItem(at: url, to: destination)
             imported += 1
         }
         return imported
+    }
+
+    func deleteFile(at path: String) throws {
+        let url = URL(fileURLWithPath: path)
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+        }
     }
 
     func indexedItems() -> [SearchResult] {
@@ -306,17 +367,27 @@ final class FileStore {
         ) else { return [] }
 
         return urls.compactMap { url in
-            let title = url.lastPathComponent
+            let title = displayFileName(from: url.lastPathComponent)
             let body = textBody(for: url)
             return SearchResult(
                 id: "file-\(url.lastPathComponent)",
                 kind: .file,
                 title: title,
-                subtitle: url.path,
+                subtitle: url.lastPathComponent,
                 path: url.path,
                 body: body
             )
         }
+    }
+
+    private func displayFileName(from rawName: String) -> String {
+        if let dashIndex = rawName.firstIndex(of: "-"),
+           Int(rawName[..<dashIndex]) != nil {
+            let nextIndex = rawName.index(after: dashIndex)
+            let stripped = String(rawName[nextIndex...])
+            return stripped.isEmpty ? rawName : stripped
+        }
+        return rawName
     }
 
     private func textBody(for url: URL) -> String {
@@ -342,11 +413,77 @@ final class FileStore {
     }
 }
 
+final class NoteStore {
+    private let fileURL: URL
+
+    init?() {
+        do {
+            let documents = try FileManager.default.url(
+                for: .documentDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: true
+            )
+            self.fileURL = documents.appendingPathComponent("notes.json")
+        } catch {
+            return nil
+        }
+    }
+
+    func loadNotes() -> [NoteItem] {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode([NoteItem].self, from: data) else {
+            return []
+        }
+        return decoded
+    }
+
+    func addNote(title: String, body: String) throws {
+        var notes = loadNotes()
+        let note = NoteItem(
+            id: UUID().uuidString,
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            body: body.trimmingCharacters(in: .whitespacesAndNewlines),
+            createdAt: Date()
+        )
+        notes.insert(note, at: 0)
+        try save(notes)
+    }
+
+    func deleteNote(id: String) throws {
+        let notes = loadNotes().filter { $0.id != id }
+        try save(notes)
+    }
+
+    func indexedItems() -> [SearchResult] {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+
+        return loadNotes().map { note in
+            SearchResult(
+                id: "note-\(note.id)",
+                kind: .note,
+                title: note.title.isEmpty ? "ملاحظة بدون عنوان" : note.title,
+                subtitle: formatter.string(from: note.createdAt),
+                path: note.id,
+                body: note.body
+            )
+        }
+    }
+
+    private func save(_ notes: [NoteItem]) throws {
+        let data = try JSONEncoder().encode(notes)
+        try data.write(to: fileURL, options: .atomic)
+    }
+}
+
 // MARK: - View Model
 
 @MainActor
 final class SearchViewModel: ObservableObject {
     @Published var query: String = ""
+    @Published var selectedKind: ResultKind? = nil
     @Published private(set) var results: [SearchResult] = []
     @Published private(set) var isIndexing: Bool = false
     @Published private(set) var status: String = "جاري التهيئة..."
@@ -354,6 +491,7 @@ final class SearchViewModel: ObservableObject {
     private var index: SearchIndex?
     private let contactsProvider = ContactsProvider()
     private var fileStore: FileStore?
+    private var noteStore: NoteStore?
     private var searchTask: Task<Void, Never>?
 
     init() {
@@ -367,9 +505,11 @@ final class SearchViewModel: ObservableObject {
             let dbURL = base.appendingPathComponent("quickfind.sqlite")
             index = try SearchIndex(path: dbURL)
             fileStore = FileStore()
+            noteStore = NoteStore()
         } catch {
             index = nil
             fileStore = nil
+            noteStore = nil
             status = "فشل فتح قاعدة البيانات: \(error.localizedDescription)"
         }
 
@@ -378,31 +518,38 @@ final class SearchViewModel: ObservableObject {
         }
     }
 
+    func setStatus(_ message: String) {
+        status = message
+    }
+
     func onQueryChanged(_ value: String) {
         searchTask?.cancel()
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            results = []
-            return
-        }
 
         searchTask = Task {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            if !trimmed.isEmpty {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
             guard !Task.isCancelled else { return }
             await performSearch(trimmed)
         }
     }
 
-    func setStatus(_ message: String) {
-        status = message
+    func refreshResults() {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            await performSearch(trimmed)
+        }
     }
 
     func rebuildAll() async {
         isIndexing = true
         await rebuildContacts()
         await rebuildFiles()
+        await rebuildNotes()
         isIndexing = false
         status = "جاهز — عدد العناصر المفهرسة: \(index?.count() ?? 0)"
+        refreshResults()
     }
 
     func importPickedFiles(_ urls: [URL]) async {
@@ -411,13 +558,50 @@ final class SearchViewModel: ObservableObject {
             let count = try fileStore.importFiles(urls)
             await rebuildFiles()
             status = "تم استيراد \(count) ملف/ملفات"
+            refreshResults()
         } catch {
             status = "فشل الاستيراد: \(error.localizedDescription)"
         }
     }
 
+    func addNote(title: String, body: String) async {
+        guard let noteStore else { return }
+        do {
+            try noteStore.addNote(title: title, body: body)
+            await rebuildNotes()
+            status = "تمت إضافة الملاحظة"
+            refreshResults()
+        } catch {
+            status = "فشل حفظ الملاحظة: \(error.localizedDescription)"
+        }
+    }
+
+    func deleteResult(_ result: SearchResult) async {
+        do {
+            switch result.kind {
+            case .file:
+                try fileStore?.deleteFile(at: result.path)
+                await rebuildFiles()
+                status = "تم حذف الملف"
+            case .note:
+                try noteStore?.deleteNote(id: result.path)
+                await rebuildNotes()
+                status = "تم حذف الملاحظة"
+            case .contact:
+                break
+            }
+            refreshResults()
+        } catch {
+            status = "فشل الحذف: \(error.localizedDescription)"
+        }
+    }
+
     private func performSearch(_ value: String) async {
-        results = index?.search(value) ?? []
+        if value.isEmpty {
+            results = index?.browse(kind: selectedKind) ?? []
+        } else {
+            results = index?.search(value, kind: selectedKind) ?? []
+        }
     }
 
     private func rebuildContacts() async {
@@ -446,6 +630,16 @@ final class SearchViewModel: ObservableObject {
             status = "فشل فهرسة الملفات: \(error.localizedDescription)"
         }
     }
+
+    private func rebuildNotes() async {
+        guard let noteStore, let index else { return }
+        let items = noteStore.indexedItems()
+        do {
+            try index.replace(kind: .note, items: items)
+        } catch {
+            status = "فشل فهرسة الملاحظات: \(error.localizedDescription)"
+        }
+    }
 }
 
 // MARK: - Views
@@ -453,38 +647,85 @@ final class SearchViewModel: ObservableObject {
 struct ContentView: View {
     @StateObject private var viewModel = SearchViewModel()
     @State private var showImporter = false
+    @State private var showAddNote = false
+    @State private var selectedResult: SearchResult?
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                HStack {
-                    TextField("ابحث عن اسم أو ملف...", text: $viewModel.query)
-                        .textFieldStyle(.roundedBorder)
-                        .onChange(of: viewModel.query) { newValue in
-                            viewModel.onQueryChanged(newValue)
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    HStack {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.secondary)
+                        TextField("ابحث عن اسم، ملف، أو ملاحظة...", text: $viewModel.query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .onChange(of: viewModel.query) { newValue in
+                                viewModel.onQueryChanged(newValue)
+                            }
+                        if !viewModel.query.isEmpty {
+                            Button {
+                                viewModel.query = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
                         }
+                    }
+                    .padding(8)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
 
                     Button {
                         showImporter = true
                     } label: {
                         Image(systemName: "doc.badge.plus")
+                            .font(.title3)
                     }
+                    .accessibilityLabel("استيراد ملف")
+
+                    Button {
+                        showAddNote = true
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.title3)
+                    }
+                    .accessibilityLabel("إضافة ملاحظة")
 
                     Button {
                         Task { await viewModel.rebuildAll() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
+                            .font(.title3)
                     }
+                    .accessibilityLabel("تحديث الفهرس")
                 }
                 .padding(.horizontal)
+
+                Picker("التصنيف", selection: $viewModel.selectedKind) {
+                    Text("الكل").tag(ResultKind?.none)
+                    ForEach(ResultKind.allCases) { kind in
+                        Text(kind.title).tag(ResultKind?.some(kind))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .onChange(of: viewModel.selectedKind) { _ in
+                    viewModel.refreshResults()
+                }
 
                 Text(viewModel.status)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
 
                 List(viewModel.results) { result in
-                    ResultRow(result: result)
+                    Button {
+                        selectedResult = result
+                    } label: {
+                        ResultRow(result: result)
+                    }
+                    .buttonStyle(.plain)
                 }
                 .listStyle(.plain)
                 .overlay {
@@ -497,7 +738,7 @@ struct ContentView: View {
                             ContentUnavailableView(
                                 "لا توجد نتائج",
                                 systemImage: "magnifyingglass",
-                                description: Text("ابدأ بالكتابة لبحث سريع، أو استورد ملفات من زر الإضافة.")
+                                description: Text("ابحث بالاسم أو استورد ملفاً أو أضف ملاحظة جديدة.")
                             )
                         } else {
                             VStack(spacing: 12) {
@@ -506,7 +747,7 @@ struct ContentView: View {
                                     .foregroundStyle(.secondary)
                                 Text("لا توجد نتائج")
                                     .font(.headline)
-                                Text("ابدأ بالكتابة لبحث سريع، أو استورد ملفات من زر الإضافة.")
+                                Text("ابحث بالاسم أو استورد ملفاً أو أضف ملاحظة جديدة.")
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -517,6 +758,20 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("QuickFind")
+            .sheet(item: $selectedResult) { result in
+                ResultDetailView(result: result) {
+                    Task {
+                        await viewModel.deleteResult(result)
+                    }
+                }
+            }
+            .sheet(isPresented: $showAddNote) {
+                AddNoteView { title, body in
+                    Task {
+                        await viewModel.addNote(title: title, body: body)
+                    }
+                }
+            }
             .fileImporter(
                 isPresented: $showImporter,
                 allowedContentTypes: [.item],
@@ -542,6 +797,7 @@ struct ResultRow: View {
         HStack(spacing: 12) {
             Image(systemName: result.kind.symbolName)
                 .font(.title3)
+                .foregroundStyle(.tint)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 Text(result.title)
@@ -556,8 +812,193 @@ struct ResultRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+            Spacer()
+            Image(systemName: "chevron.forward")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+}
+
+struct ResultDetailView: View {
+    let result: SearchResult
+    let onDelete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var copiedText: String?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("المعلومات") {
+                    LabeledContent("النوع", value: result.kind.title)
+                    LabeledContent("العنوان", value: result.title)
+                    if !result.subtitle.isEmpty {
+                        LabeledContent("التفاصيل", value: result.subtitle)
+                    }
+                }
+
+                if result.kind == .contact {
+                    contactActionsSection
+                } else if result.kind == .file {
+                    fileActionsSection
+                } else if result.kind == .note {
+                    noteActionsSection
+                }
+
+                if !result.body.isEmpty {
+                    Section(result.kind == .file ? "معاينة المحتوى" : "المحتوى") {
+                        Text(result.body)
+                            .font(.body)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .navigationTitle(result.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("إغلاق") { dismiss() }
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if let copiedText {
+                    Text("تم النسخ: \(copiedText)")
+                        .font(.footnote)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(.bottom, 16)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var contactActionsSection: some View {
+        let parts = result.subtitle
+            .components(separatedBy: " · ")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        if !parts.isEmpty {
+            Section("إجراءات سريعة") {
+                ForEach(parts, id: \.self) { item in
+                    if item.contains("@") {
+                        if let mailURL = URL(string: "mailto:\(item)") {
+                            Link(destination: mailURL) {
+                                Label("إرسال بريد: \(item)", systemImage: "envelope")
+                            }
+                        }
+                    } else {
+                        let cleaned = item.filter { $0.isNumber || $0 == "+" }
+                        if let telURL = URL(string: "tel:\(cleaned)") {
+                            Link(destination: telURL) {
+                                Label("اتصال: \(item)", systemImage: "phone")
+                            }
+                        }
+                        if let smsURL = URL(string: "sms:\(cleaned)") {
+                            Link(destination: smsURL) {
+                                Label("رسالة: \(item)", systemImage: "message")
+                            }
+                        }
+                    }
+
+                    Button {
+                        copyToClipboard(item)
+                    } label: {
+                        Label("نسخ: \(item)", systemImage: "doc.on.doc")
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var fileActionsSection: some View {
+        let fileURL = URL(fileURLWithPath: result.path)
+        Section("إجراءات الملف") {
+            if FileManager.default.fileExists(atPath: fileURL.path) {
+                ShareLink(item: fileURL) {
+                    Label("مشاركة أو فتح الملف", systemImage: "square.and.arrow.up")
+                }
+            }
+            Button(role: .destructive) {
+                onDelete()
+                dismiss()
+            } label: {
+                Label("حذف الملف من التطبيق", systemImage: "trash")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var noteActionsSection: some View {
+        Section("إجراءات الملاحظة") {
+            ShareLink(item: "\(result.title)\n\n\(result.body)") {
+                Label("مشاركة الملاحظة", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                copyToClipboard("\(result.title)\n\n\(result.body)")
+            } label: {
+                Label("نسخ الملاحظة", systemImage: "doc.on.doc")
+            }
+            Button(role: .destructive) {
+                onDelete()
+                dismiss()
+            } label: {
+                Label("حذف الملاحظة", systemImage: "trash")
+            }
+        }
+    }
+
+    private func copyToClipboard(_ value: String) {
+        UIPasteboard.general.string = value
+        copiedText = value
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if copiedText == value {
+                copiedText = nil
+            }
+        }
+    }
+}
+
+struct AddNoteView: View {
+    let onSave: (String, String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String = ""
+    @State private var noteBody: String = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("العنوان") {
+                    TextField("عنوان الملاحظة...", text: $title)
+                }
+                Section("المحتوى") {
+                    TextEditor(text: $noteBody)
+                        .frame(minHeight: 160)
+                }
+            }
+            .navigationTitle("ملاحظة جديدة")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("إلغاء") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("حفظ") {
+                        onSave(title, noteBody)
+                        dismiss()
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                              noteBody.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
     }
 }
 
